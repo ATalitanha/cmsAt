@@ -1,0 +1,6 @@
+{
+  "name": "QalamPress CMS",
+  "description": "Bilingual Persian/English WordPress-inspired TypeScript CMS with SQLite persistence, Hook/Filter plugin runtime, and live TypeScript Theme & Plugin Studio.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

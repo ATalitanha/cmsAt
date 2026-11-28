@@ -1,0 +1,187 @@
+@import "tailwindcss";
+@custom-variant dark (&:where(.dark, .dark *));
+
+@layer base {
+  :root {
+    --font-fa: 'Vazirmatn', system-ui, -apple-system, sans-serif;
+    --font-en: 'Plus Jakarta Sans', system-ui, -apple-system, sans-serif;
+    --font-serif-en: 'Fraunces', Georgia, serif;
+    --font-mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, monospace;
+  }
+
+  html[lang="fa"] body {
+    font-family: var(--font-fa), var(--font-en);
+  }
+
+  html[lang="en"] body {
+    font-family: var(--font-en), var(--font-fa);
+  }
+
+  body {
+    background-color: #f8fafc;
+    color: #0f172a;
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+  }
+}
+
+.font-editorial-display {
+  font-family: var(--font-serif-en), var(--font-fa);
+}
+
+.font-code {
+  font-family: var(--font-mono);
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+/* Clean prose styling for rendered CMS articles */
+.cms-prose {
+  line-height: 1.85;
+  font-size: 1.05rem;
+}
+
+.cms-prose h1,
+.cms-prose h2,
+.cms-prose h3 {
+  font-weight: 700;
+  margin-top: 1.75em;
+  margin-bottom: 0.65em;
+  line-height: 1.35;
+}
+
+.cms-prose h2 {
+  font-size: 1.5rem;
+}
+
+.cms-prose h3 {
+  font-size: 1.25rem;
+}
+
+.cms-prose p {
+  margin-bottom: 1.25em;
+}
+
+.cms-prose ul,
+.cms-prose ol {
+  margin-bottom: 1.25em;
+  padding-inline-start: 1.5rem;
+}
+
+.cms-prose ul {
+  list-style-type: disc;
+}
+
+.cms-prose ol {
+  list-style-type: decimal;
+}
+
+.cms-prose pre {
+  font-family: var(--font-mono);
+  direction: ltr;
+  text-align: left;
+  background: #0f172a;
+  color: #e2e8f0;
+  padding: 1rem 1.25rem;
+  border-radius: 0.5rem;
+  overflow-x: auto;
+  margin: 1.5rem 0;
+  font-size: 0.875rem;
+  line-height: 1.6;
+}
+
+.cms-prose code:not(pre code) {
+  font-family: var(--font-mono);
+  direction: ltr;
+  display: inline-block;
+  background: rgba(15, 23, 42, 0.06);
+  padding: 0.15rem 0.4rem;
+  border-radius: 0.25rem;
+  font-size: 0.875em;
+}
+
+.cms-prose blockquote {
+  border-top: 1px solid rgba(15, 23, 42, 0.12);
+  border-bottom: 1px solid rgba(15, 23, 42, 0.12);
+  padding: 1.25rem 0;
+  margin: 1.75rem 0;
+  font-size: 1.15rem;
+  opacity: 0.9;
+}
+
+.cms-prose a {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+/* Shortcode rendered elements */
+.cms-callout {
+  border: 1px solid rgba(15, 23, 42, 0.12);
+  border-radius: 0.5rem;
+  padding: 1rem 1.25rem;
+  margin: 1.5rem 0;
+  background: rgba(15, 23, 42, 0.025);
+}
+
+.cms-callout-title {
+  font-weight: 600;
+  margin-bottom: 0.35rem;
+  font-size: 0.95rem;
+}
+
+.cms-toc {
+  border: 1px solid rgba(15, 23, 42, 0.1);
+  border-radius: 0.5rem;
+  padding: 1rem 1.25rem;
+  margin-bottom: 2rem;
+  background: rgba(255, 255, 255, 0.55);
+}
+
+.cms-toc-title {
+  font-size: 0.875rem;
+  font-weight: 600;
+  margin-bottom: 0.5rem;
+}
+
+.cms-toc ul {
+  margin: 0;
+  padding-inline-start: 1.25rem;
+  font-size: 0.9rem;
+}
+
+.cms-reading-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+  font-size: 0.85rem;
+  opacity: 0.72;
+  margin-bottom: 1.25rem;
+}
+
+.cms-stat-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(160px, 1fr));
+  gap: 1rem;
+  margin: 1.5rem 0;
+}
+
+.cms-stat-card {
+  border: 1px solid rgba(15, 23, 42, 0.1);
+  border-radius: 0.5rem;
+  padding: 1rem;
+  background: rgba(255, 255, 255, 0.65);
+}
+
+.cms-stat-value {
+  font-size: 1.5rem;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+.cms-stat-label {
+  font-size: 0.8rem;
+  opacity: 0.7;
+  margin-top: 0.25rem;
+}
