@@ -4,6 +4,7 @@ import type {CommentRecord, PostRecord} from '../../server/types.ts';
 import {useCms} from '../context/CmsContext.tsx';
 import {formatCmsDate} from '../i18n/translations.ts';
 import {EditorialImage} from './EditorialImage.tsx';
+import {QbSectionRenderer} from './QbSectionRenderer.tsx';
 
 interface PublicSiteProps {
   onOpenAdmin: () => void;
@@ -111,6 +112,25 @@ export function PublicSite({onOpenAdmin}: PublicSiteProps) {
   const secondaryPosts = posts.slice(1, 3);
   const archivePosts = posts.slice(3);
 
+  const headerMenus = (site?.menus ?? []).filter((m) => m.location === 'header').slice(0, 5);
+  const footerMenus = (site?.menus ?? []).filter((m) => m.location === 'footer');
+  const sidebarWidgets = (site?.widgets ?? []).filter((w) => w.area === 'sidebar');
+  const footerWidgets = (site?.widgets ?? []).filter((w) => w.area === 'footer');
+
+  const handleMenuClick = (item: {link_type: string; target: string}) => {
+    if (item.link_type === 'home') {
+      setActiveSlug(null);
+      setActiveEntry(null);
+      setSelectedCategory('all');
+    } else if (item.link_type === 'page') {
+      void openEntry(item.target);
+    } else if (item.link_type === 'category') {
+      setActiveSlug(null);
+      setActiveEntry(null);
+      setSelectedCategory(item.target);
+    }
+  };
+
   return (
     <div
       className="min-h-screen transition-colors duration-200"
@@ -142,29 +162,30 @@ export function PublicSite({onOpenAdmin}: PublicSiteProps) {
             {siteTitle}
           </button>
 
-          {/* Zone 2: 4-5 concise single-line nav links */}
+          {/* Zone 2: Dynamic Menu Links (4-5 concise single-line links) */}
           <nav className="hidden md:flex items-center gap-6 text-sm font-medium">
-            <button
-              type="button"
-              onClick={() => {
-                setActiveSlug(null);
-                setActiveEntry(null);
-                setSelectedCategory('all');
-              }}
-              className="whitespace-nowrap shrink-0 hover:underline underline-offset-4 cursor-pointer"
-            >
-              {t.home}
-            </button>
-            {(site?.pages ?? []).slice(0, 3).map((pg) => (
-              <button
-                key={pg.id}
-                type="button"
-                onClick={() => void openEntry(pg.slug)}
-                className="whitespace-nowrap shrink-0 hover:underline underline-offset-4 cursor-pointer opacity-80 hover:opacity-100"
-              >
-                {lang === 'fa' ? pg.title_fa : pg.title_en}
-              </button>
-            ))}
+            {headerMenus.map((item) =>
+              item.link_type === 'custom' && /^https?:\/\//i.test(item.target) ? (
+                <a
+                  key={item.id}
+                  href={item.target}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="whitespace-nowrap shrink-0 hover:underline underline-offset-4 opacity-80 hover:opacity-100"
+                >
+                  {lang === 'fa' ? item.label_fa : item.label_en}
+                </a>
+              ) : (
+                <button
+                  key={item.id}
+                  type="button"
+                  onClick={() => handleMenuClick(item)}
+                  className="whitespace-nowrap shrink-0 hover:underline underline-offset-4 cursor-pointer opacity-85 hover:opacity-100"
+                >
+                  {lang === 'fa' ? item.label_fa : item.label_en}
+                </button>
+              )
+            )}
           </nav>
 
           {/* Zone 3: 1 primary action */}
@@ -277,8 +298,15 @@ export function PublicSite({onOpenAdmin}: PublicSiteProps) {
       {/* Main Public Content */}
       <main className="max-w-6xl mx-auto px-6 py-10">
         {activeSlug ? (
-          /* Single Post / Page Reader View */
-          <article className="max-w-2xl mx-auto">
+          /* Single Post / Page Reader View with Optional Theme Sidebar Widgets */
+          <div
+            className={
+              sidebarWidgets.length > 0
+                ? 'grid grid-cols-1 lg:grid-cols-12 gap-12 items-start'
+                : 'max-w-2xl mx-auto'
+            }
+          >
+          <article className={sidebarWidgets.length > 0 ? 'lg:col-span-8 max-w-2xl' : 'w-full'}>
             <button
               type="button"
               onClick={() => {
@@ -337,14 +365,38 @@ export function PublicSite({onOpenAdmin}: PublicSiteProps) {
                   </div>
                 )}
 
-                <div
-                  className="cms-prose pb-10 border-b"
-                  style={{borderColor: 'rgba(15, 23, 42, 0.1)'}}
-                  dangerouslySetInnerHTML={{
-                    __html:
-                      (lang === 'fa' ? activeEntry.rendered_html_fa : activeEntry.rendered_html_en) ?? '',
-                  }}
-                />
+                {(() => {
+                  const hasBuilderPlugin = (site?.activePlugins ?? []).some((p) => p.slug === 'qalam-builder');
+                  const qbSections = lang === 'fa' ? activeEntry.meta?.elementor_fa : activeEntry.meta?.elementor_en;
+                  const hasQbLayout =
+                    hasBuilderPlugin &&
+                    Array.isArray(qbSections) &&
+                    qbSections.some((sec) => sec.columns.some((col) => col.widgets.length > 0));
+
+                  if (hasQbLayout && qbSections) {
+                    return (
+                      <div className="pb-10 border-b" style={{borderColor: 'rgba(15, 23, 42, 0.1)'}}>
+                        <QbSectionRenderer
+                          sections={qbSections}
+                          accentColor={themeConfig.accentColor}
+                          surfaceColor={themeConfig.surfaceColor}
+                          textColor={themeConfig.textColor}
+                        />
+                      </div>
+                    );
+                  }
+
+                  return (
+                    <div
+                      className="cms-prose pb-10 border-b"
+                      style={{borderColor: 'rgba(15, 23, 42, 0.1)'}}
+                      dangerouslySetInnerHTML={{
+                        __html:
+                          (lang === 'fa' ? activeEntry.rendered_html_fa : activeEntry.rendered_html_en) ?? '',
+                      }}
+                    />
+                  );
+                })()}
 
                 {/* Comments Section for Posts */}
                 {activeEntry.type === 'post' && site?.options.allow_comments && (
@@ -421,6 +473,91 @@ export function PublicSite({onOpenAdmin}: PublicSiteProps) {
               </>
             )}
           </article>
+
+          {sidebarWidgets.length > 0 && (
+            <aside className="lg:col-span-4 space-y-6 lg:sticky lg:top-24">
+              {sidebarWidgets.map((w) => (
+                <div
+                  key={w.id}
+                  className="p-5 rounded-lg border"
+                  style={{borderColor: 'rgba(15, 23, 42, 0.1)', backgroundColor: themeConfig.surfaceColor}}
+                >
+                  <h3 className="text-xs font-bold mb-3 opacity-90">{lang === 'fa' ? w.title_fa : w.title_en}</h3>
+                  {w.widget_type === 'recent_posts' && (
+                    <ul className="space-y-2.5 text-xs">
+                      {posts.slice(0, w.config.limit ?? 4).map((rp) => (
+                        <li key={rp.id}>
+                          <button
+                            type="button"
+                            onClick={() => void openEntry(rp.slug)}
+                            className="text-start hover:underline underline-offset-4 cursor-pointer font-medium"
+                          >
+                            {lang === 'fa' ? rp.title_fa : rp.title_en}
+                          </button>
+                        </li>
+                      ))}
+                    </ul>
+                  )}
+                  {w.widget_type === 'categories' && (
+                    <div className="space-y-1.5 text-xs">
+                      {(site?.categories ?? []).map((cat) => (
+                        <button
+                          key={cat.id}
+                          type="button"
+                          onClick={() => {
+                            setActiveSlug(null);
+                            setActiveEntry(null);
+                            setSelectedCategory(cat.slug);
+                          }}
+                          className="flex items-center justify-between w-full py-1 hover:underline cursor-pointer"
+                        >
+                          <span>{lang === 'fa' ? cat.name_fa : cat.name_en}</span>
+                          <span className="tabular-nums opacity-60">{cat.post_count ?? 0}</span>
+                        </button>
+                      ))}
+                    </div>
+                  )}
+                  {w.widget_type === 'search' && (
+                    <input
+                      type="search"
+                      value={searchQuery}
+                      onChange={(e) => {
+                        setActiveSlug(null);
+                        setActiveEntry(null);
+                        setSearchQuery(e.target.value);
+                      }}
+                      placeholder={t.searchPlaceholder}
+                      className="w-full px-3 py-1.5 text-xs rounded border bg-white/80 focus:outline-none"
+                      style={{borderColor: 'rgba(15, 23, 42, 0.14)'}}
+                    />
+                  )}
+                  {w.widget_type === 'custom_text' && (
+                    <p className="text-xs opacity-75 leading-relaxed">
+                      {lang === 'fa' ? w.config.text_fa : w.config.text_en}
+                    </p>
+                  )}
+                  {w.widget_type === 'plugin_widget' && (() => {
+                    const pw = (site?.pluginWidgets ?? []).find((x) => x.id === w.config.plugin_widget_id) ?? site?.pluginWidgets?.[0];
+                    if (!pw) return null;
+                    return (
+                      <div className="space-y-1.5 text-xs">
+                        <p className="opacity-75 leading-relaxed">{lang === 'fa' ? pw.summary_fa : pw.summary_en}</p>
+                        {pw.metricValue && (
+                          <div className="pt-1 font-semibold tabular-nums" style={{color: themeConfig.accentColor}}>
+                            {pw.metricValue}{' '}
+                            <span className="font-normal opacity-70">
+                              {lang === 'fa' ? pw.metricLabel_fa : pw.metricLabel_en}
+                            </span>
+                          </div>
+                        )}
+                      </div>
+                    );
+                  })()}
+                </div>
+              ))}
+            </aside>
+          )}
+          </div>
         ) : (
           /* Theme-Driven Public Front Page */
           <>
@@ -657,8 +794,80 @@ export function PublicSite({onOpenAdmin}: PublicSiteProps) {
         )}
       </main>
 
-      {/* Clean Editorial Footer */}
+      {/* Clean Editorial Footer with Optional Footer Widgets & Dynamic Menu */}
       <footer className="border-t mt-16" style={{borderColor: 'rgba(15, 23, 42, 0.1)'}}>
+        {footerWidgets.length > 0 && (
+          <div className="max-w-6xl mx-auto px-6 py-8 border-b grid grid-cols-1 md:grid-cols-3 gap-6" style={{borderColor: 'rgba(15, 23, 42, 0.08)'}}>
+            {footerWidgets.map((w) => (
+              <div key={w.id} className="space-y-2">
+                <h4 className="text-xs font-bold">{lang === 'fa' ? w.title_fa : w.title_en}</h4>
+                {w.widget_type === 'custom_text' && (
+                  <p className="text-xs opacity-70 leading-relaxed">
+                    {lang === 'fa' ? w.config.text_fa : w.config.text_en}
+                  </p>
+                )}
+                {w.widget_type === 'categories' && (
+                  <div className="flex flex-wrap gap-3 text-xs opacity-75">
+                    {(site?.categories ?? []).map((cat) => (
+                      <button
+                        key={cat.id}
+                        type="button"
+                        onClick={() => {
+                          setActiveSlug(null);
+                          setActiveEntry(null);
+                          setSelectedCategory(cat.slug);
+                        }}
+                        className="hover:underline cursor-pointer"
+                      >
+                        {lang === 'fa' ? cat.name_fa : cat.name_en}
+                      </button>
+                    ))}
+                  </div>
+                )}
+                {w.widget_type === 'recent_posts' && (
+                  <ul className="space-y-1.5 text-xs opacity-75">
+                    {posts.slice(0, w.config.limit ?? 3).map((rp) => (
+                      <li key={rp.id}>
+                        <button
+                          type="button"
+                          onClick={() => void openEntry(rp.slug)}
+                          className="hover:underline text-start cursor-pointer"
+                        >
+                          {lang === 'fa' ? rp.title_fa : rp.title_en}
+                        </button>
+                      </li>
+                    ))}
+                  </ul>
+                )}
+                {w.widget_type === 'search' && (
+                  <input
+                    type="search"
+                    value={searchQuery}
+                    onChange={(e) => {
+                      setActiveSlug(null);
+                      setActiveEntry(null);
+                      setSearchQuery(e.target.value);
+                    }}
+                    placeholder={t.searchPlaceholder}
+                    className="w-full px-3 py-1.5 text-xs rounded border bg-white/80 focus:outline-none"
+                    style={{borderColor: 'rgba(15, 23, 42, 0.14)'}}
+                  />
+                )}
+                {w.widget_type === 'plugin_widget' && (() => {
+                  const pw = (site?.pluginWidgets ?? []).find((x) => x.id === w.config.plugin_widget_id) ?? site?.pluginWidgets?.[0];
+                  if (!pw) return null;
+                  return (
+                    <p className="text-xs opacity-75 leading-relaxed">
+                      {lang === 'fa' ? pw.summary_fa : pw.summary_en}
+                      {pw.metricValue ? ` · ${pw.metricValue}` : ''}
+                    </p>
+                  );
+                })()}
+              </div>
+            ))}
+          </div>
+        )}
+
         <div className="max-w-6xl mx-auto px-6 py-8 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 text-xs opacity-70">
           <div className="flex flex-wrap items-center gap-2">
             <span className="font-semibold opacity-100">{siteTitle}</span>
@@ -673,16 +882,28 @@ export function PublicSite({onOpenAdmin}: PublicSiteProps) {
           </div>
 
           <div className="flex items-center gap-4">
-            {(site?.pages ?? []).map((pg) => (
-              <button
-                key={pg.id}
-                type="button"
-                onClick={() => void openEntry(pg.slug)}
-                className="hover:underline underline-offset-4 cursor-pointer whitespace-nowrap"
-              >
-                {lang === 'fa' ? pg.title_fa : pg.title_en}
-              </button>
-            ))}
+            {footerMenus.map((item) =>
+              item.link_type === 'custom' && /^https?:\/\//i.test(item.target) ? (
+                <a
+                  key={item.id}
+                  href={item.target}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="hover:underline underline-offset-4 whitespace-nowrap"
+                >
+                  {lang === 'fa' ? item.label_fa : item.label_en}
+                </a>
+              ) : (
+                <button
+                  key={item.id}
+                  type="button"
+                  onClick={() => handleMenuClick(item)}
+                  className="hover:underline underline-offset-4 cursor-pointer whitespace-nowrap"
+                >
+                  {lang === 'fa' ? item.label_fa : item.label_en}
+                </button>
+              )
+            )}
           </div>
         </div>
       </footer>

@@ -1,15 +1,18 @@
 import {useCallback, useEffect, useState} from 'react';
-import {Edit3, Image as ImageIcon, Plus, Search, Trash2, X} from 'lucide-react';
-import type {CategoryRecord, MediaRecord, PostRecord, PostStatus, PostType} from '../../../server/types.ts';
+import {Edit3, Image as ImageIcon, Plus, Search, Sparkles, Trash2, X} from 'lucide-react';
+import type {CategoryRecord, ContentBlock, MediaRecord, PostRecord, PostStatus, PostType} from '../../../server/types.ts';
 import {useCms} from '../../context/CmsContext.tsx';
 import {formatCmsDate} from '../../i18n/translations.ts';
+import {BlockEditor, blocksToMarkdown, markdownToBlocks} from './BlockEditor.tsx';
 
 interface PostsManagerProps {
   mode: PostType;
+  onOpenBuilder?: (postId: number) => void;
 }
 
-export function PostsManager({mode}: PostsManagerProps) {
+export function PostsManager({mode, onOpenBuilder}: PostsManagerProps) {
   const {lang, t, apiFetch, showToast, site} = useCms();
+  const hasBuilderPlugin = (site?.activePlugins ?? []).some((p) => p.slug === 'qalam-builder');
   const [posts, setPosts] = useState<PostRecord[]>([]);
   const [categories, setCategories] = useState<CategoryRecord[]>([]);
   const [mediaList, setMediaList] = useState<MediaRecord[]>([]);
@@ -24,6 +27,9 @@ export function PostsManager({mode}: PostsManagerProps) {
   const [saving, setSaving] = useState(false);
   const [showMediaPicker, setShowMediaPicker] = useState(false);
   const [editorLangTab, setEditorLangTab] = useState<'fa' | 'en'>(lang);
+  const [editorMode, setEditorMode] = useState<'blocks' | 'markdown'>('blocks');
+  const [blocksFa, setBlocksFa] = useState<ContentBlock[]>([]);
+  const [blocksEn, setBlocksEn] = useState<ContentBlock[]>([]);
 
   const loadPosts = useCallback(async () => {
     setLoading(true);
@@ -50,7 +56,12 @@ export function PostsManager({mode}: PostsManagerProps) {
 
   const startNew = () => {
     setEditorLangTab(lang);
+    setEditorMode('blocks');
     setSelectedCatIds(categories[0] ? [categories[0].id] : []);
+    const starterBlockFa: ContentBlock[] = [{id: 'blk-fa-1', type: 'paragraph', text: ''}];
+    const starterBlockEn: ContentBlock[] = [{id: 'blk-en-1', type: 'paragraph', text: ''}];
+    setBlocksFa(starterBlockFa);
+    setBlocksEn(starterBlockEn);
     setEditing({
       type: mode,
       slug: '',
@@ -62,13 +73,17 @@ export function PostsManager({mode}: PostsManagerProps) {
       content_en: '',
       status: 'publish',
       featured_image: '',
-      meta: {seo_title: '', seo_description: ''},
+      meta: {seo_title: '', seo_description: '', blocks_fa: starterBlockFa, blocks_en: starterBlockEn},
     });
   };
 
   const startEdit = (post: PostRecord) => {
     setEditorLangTab(lang);
     setSelectedCatIds(post.categories.map((c) => c.id));
+    const parsedFa = post.meta?.blocks_fa?.length ? post.meta.blocks_fa : markdownToBlocks(post.content_fa ?? '');
+    const parsedEn = post.meta?.blocks_en?.length ? post.meta.blocks_en : markdownToBlocks(post.content_en ?? '');
+    setBlocksFa(parsedFa);
+    setBlocksEn(parsedEn);
     setEditing({...post, meta: post.meta ?? {}});
   };
 
@@ -76,6 +91,11 @@ export function PostsManager({mode}: PostsManagerProps) {
     if (!editing) return;
     setSaving(true);
     try {
+      const finalContentFa =
+        editorMode === 'blocks' ? blocksToMarkdown(blocksFa) : (editing.content_fa ?? '');
+      const finalContentEn =
+        editorMode === 'blocks' ? blocksToMarkdown(blocksEn) : (editing.content_en ?? '');
+
       const payload = {
         type: mode,
         slug: editing.slug,
@@ -83,12 +103,16 @@ export function PostsManager({mode}: PostsManagerProps) {
         title_en: editing.title_en,
         excerpt_fa: editing.excerpt_fa,
         excerpt_en: editing.excerpt_en,
-        content_fa: editing.content_fa,
-        content_en: editing.content_en,
+        content_fa: finalContentFa,
+        content_en: finalContentEn,
         status: targetStatus ?? editing.status ?? 'publish',
         featured_image: editing.featured_image ?? '',
         categoryIds: selectedCatIds,
-        meta: editing.meta ?? {},
+        meta: {
+          ...(editing.meta ?? {}),
+          blocks_fa: editorMode === 'blocks' ? blocksFa : markdownToBlocks(finalContentFa),
+          blocks_en: editorMode === 'blocks' ? blocksEn : markdownToBlocks(finalContentEn),
+        },
       };
 
       if (editing.id) {
@@ -158,6 +182,16 @@ export function PostsManager({mode}: PostsManagerProps) {
           </div>
 
           <div className="flex items-center gap-2">
+            {editing.id && hasBuilderPlugin && onOpenBuilder && (
+              <button
+                type="button"
+                onClick={() => onOpenBuilder(editing.id!)}
+                className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-medium text-indigo-700 bg-indigo-50 hover:bg-indigo-100 rounded-md cursor-pointer"
+              >
+                <Sparkles className="w-3.5 h-3.5" />
+                <span>{t.editWithBuilder}</span>
+              </button>
+            )}
             <button
               type="button"
               disabled={saving}
@@ -180,43 +214,78 @@ export function PostsManager({mode}: PostsManagerProps) {
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
           {/* Main Bilingual Content Editor */}
           <div className="lg:col-span-8 space-y-5">
-            <div className="flex items-center justify-between">
-              <div className="inline-flex p-0.5 rounded-md bg-slate-100 border border-slate-200">
-                <button
-                  type="button"
-                  onClick={() => setEditorLangTab('fa')}
-                  className={`px-3 py-1 text-xs font-medium rounded cursor-pointer ${
-                    editorLangTab === 'fa' ? 'bg-white text-slate-900 shadow-xs' : 'text-slate-600'
-                  }`}
-                >
-                  فارسی (RTL)
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setEditorLangTab('en')}
-                  className={`px-3 py-1 text-xs font-medium rounded cursor-pointer ${
-                    editorLangTab === 'en' ? 'bg-white text-slate-900 shadow-xs' : 'text-slate-600'
-                  }`}
-                >
-                  English (LTR)
-                </button>
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <div className="flex items-center gap-2">
+                <div className="inline-flex p-0.5 rounded-md bg-slate-100 border border-slate-200">
+                  <button
+                    type="button"
+                    onClick={() => setEditorLangTab('fa')}
+                    className={`px-3 py-1 text-xs font-medium rounded cursor-pointer ${
+                      editorLangTab === 'fa' ? 'bg-white text-slate-900 shadow-xs' : 'text-slate-600'
+                    }`}
+                  >
+                    فارسی (RTL)
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setEditorLangTab('en')}
+                    className={`px-3 py-1 text-xs font-medium rounded cursor-pointer ${
+                      editorLangTab === 'en' ? 'bg-white text-slate-900 shadow-xs' : 'text-slate-600'
+                    }`}
+                  >
+                    English (LTR)
+                  </button>
+                </div>
+
+                <div className="inline-flex p-0.5 rounded-md bg-slate-100 border border-slate-200">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setBlocksFa(markdownToBlocks(editing.content_fa ?? ''));
+                      setBlocksEn(markdownToBlocks(editing.content_en ?? ''));
+                      setEditorMode('blocks');
+                    }}
+                    className={`px-3 py-1 text-xs font-medium rounded cursor-pointer ${
+                      editorMode === 'blocks' ? 'bg-white text-slate-900 shadow-xs' : 'text-slate-600'
+                    }`}
+                  >
+                    {t.blockMode}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setEditing({
+                        ...editing,
+                        content_fa: blocksToMarkdown(blocksFa),
+                        content_en: blocksToMarkdown(blocksEn),
+                      });
+                      setEditorMode('markdown');
+                    }}
+                    className={`px-3 py-1 text-xs font-medium rounded cursor-pointer ${
+                      editorMode === 'markdown' ? 'bg-white text-slate-900 shadow-xs' : 'text-slate-600'
+                    }`}
+                  >
+                    {t.markdownMode}
+                  </button>
+                </div>
               </div>
 
-              {/* Shortcode Toolbar populated dynamically from active plugins */}
-              <div className="flex flex-wrap items-center gap-1.5">
-                <span className="text-[11px] text-slate-500">{t.insertShortcode}:</span>
-                {(site?.shortcodes ?? []).map((sc) => (
-                  <button
-                    key={sc.tag}
-                    type="button"
-                    onClick={() => insertShortcodeSnippet(sc.tag)}
-                    className="px-2 py-1 text-[11px] font-code bg-slate-100 hover:bg-slate-200 text-slate-700 rounded cursor-pointer"
-                    title={sc.description ?? sc.tag}
-                  >
-                    [{sc.tag}]
-                  </button>
-                ))}
-              </div>
+              {editorMode === 'markdown' && (
+                <div className="flex flex-wrap items-center gap-1.5">
+                  <span className="text-[11px] text-slate-500">{t.insertShortcode}:</span>
+                  {(site?.shortcodes ?? []).map((sc) => (
+                    <button
+                      key={sc.tag}
+                      type="button"
+                      onClick={() => insertShortcodeSnippet(sc.tag)}
+                      className="px-2 py-1 text-[11px] font-code bg-slate-100 hover:bg-slate-200 text-slate-700 rounded cursor-pointer"
+                      title={sc.description ?? sc.tag}
+                    >
+                      [{sc.tag}]
+                    </button>
+                  ))}
+                </div>
+              )}
             </div>
 
             {editorLangTab === 'fa' ? (
@@ -240,13 +309,27 @@ export function PostsManager({mode}: PostsManagerProps) {
                   />
                 </div>
                 <div>
-                  <label className="block text-xs font-medium text-slate-700 mb-1.5">{t.contentFa}</label>
-                  <textarea
-                    rows={14}
-                    value={editing.content_fa ?? ''}
-                    onChange={(e) => setEditing({...editing, content_fa: e.target.value})}
-                    className="w-full px-3.5 py-3 text-sm leading-relaxed rounded-lg border border-slate-200 focus:outline-none focus:border-slate-900"
-                  />
+                  <label className="block text-xs font-medium text-slate-700 mb-1.5">
+                    {editorMode === 'blocks' ? t.blockMode : t.contentFa}
+                  </label>
+                  {editorMode === 'blocks' ? (
+                    <BlockEditor
+                      blocks={blocksFa}
+                      onChange={(next) => {
+                        setBlocksFa(next);
+                        setEditing({...editing, content_fa: blocksToMarkdown(next)});
+                      }}
+                      dir="rtl"
+                      mediaList={mediaList}
+                    />
+                  ) : (
+                    <textarea
+                      rows={14}
+                      value={editing.content_fa ?? ''}
+                      onChange={(e) => setEditing({...editing, content_fa: e.target.value})}
+                      className="w-full px-3.5 py-3 text-sm leading-relaxed rounded-lg border border-slate-200 focus:outline-none focus:border-slate-900"
+                    />
+                  )}
                 </div>
               </div>
             ) : (
@@ -270,13 +353,27 @@ export function PostsManager({mode}: PostsManagerProps) {
                   />
                 </div>
                 <div>
-                  <label className="block text-xs font-medium text-slate-700 mb-1.5">{t.contentEn}</label>
-                  <textarea
-                    rows={14}
-                    value={editing.content_en ?? ''}
-                    onChange={(e) => setEditing({...editing, content_en: e.target.value})}
-                    className="w-full px-3.5 py-3 text-sm leading-relaxed rounded-lg border border-slate-200 focus:outline-none focus:border-slate-900"
-                  />
+                  <label className="block text-xs font-medium text-slate-700 mb-1.5">
+                    {editorMode === 'blocks' ? t.blockMode : t.contentEn}
+                  </label>
+                  {editorMode === 'blocks' ? (
+                    <BlockEditor
+                      blocks={blocksEn}
+                      onChange={(next) => {
+                        setBlocksEn(next);
+                        setEditing({...editing, content_en: blocksToMarkdown(next)});
+                      }}
+                      dir="ltr"
+                      mediaList={mediaList}
+                    />
+                  ) : (
+                    <textarea
+                      rows={14}
+                      value={editing.content_en ?? ''}
+                      onChange={(e) => setEditing({...editing, content_en: e.target.value})}
+                      className="w-full px-3.5 py-3 text-sm leading-relaxed rounded-lg border border-slate-200 focus:outline-none focus:border-slate-900"
+                    />
+                  )}
                 </div>
               </div>
             )}
@@ -497,6 +594,17 @@ export function PostsManager({mode}: PostsManagerProps) {
               </div>
 
               <div className="flex items-center gap-2 shrink-0">
+                {hasBuilderPlugin && onOpenBuilder && (
+                  <button
+                    type="button"
+                    onClick={() => onOpenBuilder(post.id)}
+                    className="inline-flex items-center gap-1 px-2.5 py-1 text-[11px] font-medium text-indigo-700 bg-indigo-50 hover:bg-indigo-100 rounded cursor-pointer"
+                    title={t.editWithBuilder}
+                  >
+                    <Sparkles className="w-3 h-3" />
+                    <span>{t.editWithBuilder}</span>
+                  </button>
+                )}
                 <button
                   type="button"
                   onClick={() => startEdit(post)}

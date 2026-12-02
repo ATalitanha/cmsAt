@@ -446,4 +446,112 @@ export default function register(cms: any) {
 `
     );
   }
+
+  // Starter Plugin 4: QalamBuilder Visual Page Builder (Elementor-style)
+  const builderDir = getPackageDir('plugin', 'qalam-builder');
+  if (!fs.existsSync(path.join(builderDir, 'manifest.json'))) {
+    const manifest: PluginManifest = {
+      slug: 'qalam-builder',
+      name_fa: 'صفحه‌ساز بصری قلم‌ساز (شبیه المنتور)',
+      name_en: 'QalamBuilder Visual Builder (Elementor)',
+      version: '2.0.0',
+      author: 'QalamPress Studio',
+      description_fa: 'افزونه صفحه‌ساز بصری کشیدن و رها کردن با بخش‌ها، ستون‌های ریسپانسیو، قالب‌های آماده و ویجت‌های المنتوری.',
+      description_en: 'Drag-and-drop visual section & column page builder plugin with live canvas, styling inspector, and pro widgets.',
+      entry: 'index.ts',
+      settingsSchema: [
+        {
+          key: 'containerWidth',
+          label_fa: 'حداکثر عرض کانتینر صفحات',
+          label_en: 'Default Container Width',
+          type: 'select',
+          options: ['960px', '1140px', '1280px'],
+          defaultValue: '1140px',
+        },
+        {
+          key: 'enableSectionAnimations',
+          label_fa: 'فعال‌سازی انیمیشن‌های ظریف نمایش',
+          label_en: 'Enable Subtle Reveal Transitions',
+          type: 'boolean',
+          defaultValue: true,
+        },
+      ],
+    };
+    writePackageFile('plugin', 'qalam-builder', 'manifest.json', JSON.stringify(manifest, null, 2));
+    writePackageFile(
+      'plugin',
+      'qalam-builder',
+      'index.ts',
+      `// QalamBuilder (Elementor-style) Visual Page Builder Plugin
+export default function register(cms: any) {
+  const safeUrl = (raw: string) => {
+    const u = String(raw || '').trim();
+    return /^(https?:\\/\\/|\\/[^/]|#)/i.test(u) ? u : '#';
+  };
+
+  cms.registerShortcode('qb_hero', (attrs: Record<string, string>) => {
+    const title = cms.escapeHtml(attrs.title || '');
+    const subtitle = attrs.subtitle ? '<p class="qb-hero-sub">' + cms.escapeHtml(attrs.subtitle) + '</p>' : '';
+    const btn = attrs.btn
+      ? '<a class="qb-btn" href="' + cms.escapeHtml(safeUrl(attrs.url || '#')) + '">' + cms.escapeHtml(attrs.btn) + '</a>'
+      : '';
+    return '<div class="qb-hero"><h2>' + title + '</h2>' + subtitle + btn + '</div>';
+  }, 'Render a visual hero banner: [qb_hero title="..." subtitle="..." btn="..." url="..." /]');
+
+  cms.registerShortcode('qb_button', (attrs: Record<string, string>) => {
+    const label = cms.escapeHtml(attrs.label || 'Click');
+    const url = cms.escapeHtml(safeUrl(attrs.url || '#'));
+    const variant = attrs.style === 'outline' ? 'qb-btn qb-btn-outline' : 'qb-btn';
+    return '<p><a class="' + variant + '" href="' + url + '">' + label + '</a></p>';
+  }, 'Render a CTA button: [qb_button label="Start" url="https://..." /]');
+
+  cms.registerShortcode('qb_feature', (attrs: Record<string, string>) => {
+    const title = cms.escapeHtml(attrs.title || '');
+    const desc = cms.escapeHtml(attrs.desc || '');
+    return '<div class="qb-feature"><div class="qb-feature-title">' + title + '</div><p class="qb-feature-desc">' + desc + '</p></div>';
+  }, 'Render a feature card: [qb_feature title="..." desc="..." /]');
+
+  cms.registerShortcode('qb_pricing', (attrs: Record<string, string>) => {
+    const plan = cms.escapeHtml(attrs.plan || '');
+    const price = cms.escapeHtml(attrs.price || '');
+    const period = attrs.period ? '<span class="qb-price-period">/' + cms.escapeHtml(attrs.period) + '</span>' : '';
+    const items = String(attrs.features || '')
+      .split('|')
+      .map((s) => s.trim())
+      .filter(Boolean)
+      .map((item) => '<li>' + cms.escapeHtml(item) + '</li>')
+      .join('');
+    const btn = attrs.btn
+      ? '<a class="qb-btn" href="' + cms.escapeHtml(safeUrl(attrs.url || '#')) + '">' + cms.escapeHtml(attrs.btn) + '</a>'
+      : '';
+    return '<div class="qb-pricing"><div class="qb-pricing-plan">' + plan + '</div><div class="qb-pricing-price">' + price + period + '</div><ul>' + items + '</ul>' + btn + '</div>';
+  }, 'Render a pricing plan card');
+
+  cms.registerShortcode('qb_faq', (attrs: Record<string, string>) => {
+    const q = cms.escapeHtml(attrs.q || '');
+    const a = cms.escapeHtml(attrs.a || '');
+    return '<details class="qb-faq"><summary>' + q + '</summary><div class="qb-faq-body">' + a + '</div></details>';
+  }, 'Render an interactive FAQ accordion item');
+
+  cms.registerShortcode('qb_spacer', (attrs: Record<string, string>) => {
+    const h = Math.min(160, Math.max(8, Number(attrs.height) || 32));
+    return '<div style="height:' + h + 'px"></div>';
+  }, 'Render vertical spacing');
+
+  cms.registerAdminWidget({
+    id: 'qalam-builder-status',
+    title_fa: 'صفحه‌ساز بصری قلم‌ساز',
+    title_en: 'QalamBuilder Visual Studio',
+    summary_fa: 'ویرایشگر بصری کشیدن و رها کردن المنتوری برای طراحی صفحات فرود و مقالات آماده استفاده است.',
+    summary_en: 'Elementor-style section & column visual page builder is active and ready.',
+    metricValue: String(cms.settings.containerWidth || '1140px'),
+    metricLabel_fa: 'عرض کانتینر',
+    metricLabel_en: 'Container Width'
+  });
+
+  console.log('QalamBuilder Visual Page Builder initialized (container: ' + (cms.settings.containerWidth || '1140px') + ')');
+}
+`
+    );
+  }
 }

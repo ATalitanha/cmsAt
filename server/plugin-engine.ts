@@ -9,6 +9,7 @@ import type {
   CompileDiagnostic,
   HookRegistrySnapshot,
   LangCode,
+  PluginLogEntry,
 } from './types.ts';
 
 type FilterFn = (value: unknown, context: Record<string, unknown>) => unknown;
@@ -41,8 +42,15 @@ export function sanitizeRenderedHtml(html: string): string {
   // Strip inline event handlers (onclick=, onerror=, etc.)
   safe = safe.replace(/\s+on[a-z]+\s*=\s*(?:"[^"]*"|'[^']*'|[^\s>]+)/gi, '');
 
-  // Neutralize javascript:, vbscript:, data: URLs in href/src
-  safe = safe.replace(/\b(href|src)\s*=\s*(["'])\s*(javascript|vbscript|data):[^"']*\2/gi, '$1=$2#$2');
+  // Neutralize javascript:, vbscript:, data: URLs in quoted or unquoted href/src
+  safe = safe.replace(
+    /\b(href|src)\s*=\s*(["'])\s*(?:javascript|vbscript|data)\s*:[^"']*\2/gi,
+    '$1=$2#$2'
+  );
+  safe = safe.replace(
+    /\b(href|src)\s*=\s*(?!["'])\s*(?:javascript|vbscript|data)\s*:[^\s>]*/gi,
+    '$1="#"'
+  );
   return safe;
 }
 
@@ -93,6 +101,37 @@ export class CmsPluginRuntime {
   private footerInjections: Array<{pluginSlug: string; html: string}> = [];
   private pluginErrors = new Map<string, string>();
   private activeThemeCss = '';
+  private logs: PluginLogEntry[] = [];
+  private logSeq = 1;
+
+  private pushLog(pluginSlug: string, level: 'log' | 'warn' | 'error', args: unknown[]): void {
+    const formatted = args
+      .map((a) => {
+        if (typeof a === 'string') return a;
+        try {
+          return JSON.stringify(a);
+        } catch {
+          return String(a);
+        }
+      })
+      .join(' ')
+      .slice(0, 600);
+
+    this.logs.push({
+      id: this.logSeq++,
+      timestamp: new Date().toISOString(),
+      pluginSlug,
+      level,
+      message: formatted,
+    });
+    if (this.logs.length > 100) {
+      this.logs = this.logs.slice(-100);
+    }
+  }
+
+  public clearLogs(): void {
+    this.logs = [];
+  }
 
   public reload(db: Database.Database): void {
     this.actions.clear();
@@ -104,7 +143,6 @@ export class CmsPluginRuntime {
     this.pluginErrors.clear();
     this.activeThemeCss = '';
 
-    const siteOptions = getSiteOptions(db);
     const themes = getThemes(db);
     const activeTheme = themes.find((t) => t.active) ?? themes[0];
 
@@ -124,6 +162,7 @@ export class CmsPluginRuntime {
       const entrySource = files['index.ts'] ?? files['index.tsx'] ?? files['main.ts'];
       if (!entrySource) {
         this.pluginErrors.set(plugin.slug, 'Missing entry file (index.ts)');
+        this.pushLog(plugin.slug, 'error', ['Missing entry file (index.ts)']);
         continue;
       }
       this.executeModuleInSandbox(plugin.slug, entrySource, plugin.settings, db, false);
@@ -194,9 +233,9 @@ export class CmsPluginRuntime {
         module: moduleObj,
         exports: moduleObj.exports,
         console: {
-          log: () => {},
-          warn: () => {},
-          error: () => {},
+          log: (...args: unknown[]) => this.pushLog(slug, 'log', args),
+          warn: (...args: unknown[]) => this.pushLog(slug, 'warn', args),
+          error: (...args: unknown[]) => this.pushLog(slug, 'error', args),
         },
         Math,
         Date,
@@ -226,9 +265,12 @@ export class CmsPluginRuntime {
 
       if (registerFn) {
         registerFn(cmsApi);
+        this.pushLog(slug, 'log', [`Initialized (${isTheme ? 'theme' : 'plugin'})`]);
       }
     } catch (err: unknown) {
-      this.pluginErrors.set(slug, err instanceof Error ? err.message : 'Runtime execution error');
+      const msg = err instanceof Error ? err.message : 'Runtime execution error';
+      this.pluginErrors.set(slug, msg);
+      this.pushLog(slug, 'error', [msg]);
     }
   }
 
@@ -306,7 +348,7 @@ export class CmsPluginRuntime {
           const out = sc.fn(parseAttrs(rawAttrs), '', {lang});
           const token = `QALAM_SC_${idx++}_TOKEN`;
           placeholders.set(token, sanitizeRenderedHtml(String(out)));
-          return `\n\n${token}\n\n`;
+          return token;
         } catch {
           return full;
         }
@@ -372,6 +414,7 @@ export class CmsPluginRuntime {
       headInjections: [...this.headInjections],
       footerInjections: [...this.footerInjections],
       pluginErrors,
+      logs: [...this.logs].reverse(),
     };
   }
 }

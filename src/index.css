@@ -185,3 +185,87 @@
   opacity: 0.7;
   margin-top: 0.25rem;
 }
+
+/* QalamBuilder (Elementor-style) shortcode output styling */
+.qb-hero {
+  border: 1px solid rgba(15, 23, 42, 0.12);
+  border-radius: 0.75rem;
+  padding: 2.25rem 1.75rem;
+  text-align: center;
+  background: rgba(15, 23, 42, 0.03);
+  margin: 1.5rem 0;
+}
+
+.qb-hero h2 {
+  margin-top: 0;
+  margin-bottom: 0.65rem;
+  font-size: 1.75rem;
+}
+
+.qb-hero-sub {
+  opacity: 0.78;
+  max-width: 38rem;
+  margin: 0 auto 1.25rem;
+}
+
+.qb-btn {
+  display: inline-block;
+  padding: 0.6rem 1.25rem;
+  border-radius: 0.5rem;
+  background: #0f172a;
+  color: #ffffff;
+  font-size: 0.875rem;
+  font-weight: 600;
+  text-decoration: none !important;
+}
+
+.qb-btn-outline {
+  background: transparent;
+  color: inherit;
+  border: 1px solid currentColor;
+}
+
+.qb-feature,
+.qb-pricing {
+  border: 1px solid rgba(15, 23, 42, 0.12);
+  border-radius: 0.65rem;
+  padding: 1.25rem;
+  background: rgba(255, 255, 255, 0.7);
+  margin: 1rem 0;
+}
+
+.qb-feature-title,
+.qb-pricing-plan {
+  font-weight: 700;
+  margin-bottom: 0.4rem;
+}
+
+.qb-pricing-price {
+  font-size: 1.5rem;
+  font-weight: 800;
+  margin-bottom: 0.75rem;
+}
+
+.qb-price-period {
+  font-size: 0.85rem;
+  font-weight: 400;
+  opacity: 0.65;
+}
+
+.qb-faq {
+  border: 1px solid rgba(15, 23, 42, 0.12);
+  border-radius: 0.5rem;
+  padding: 0.85rem 1rem;
+  margin: 0.75rem 0;
+}
+
+.qb-faq summary {
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.qb-faq-body {
+  margin-top: 0.5rem;
+  font-size: 0.92rem;
+  opacity: 0.8;
+}

@@ -30,11 +30,13 @@ import {
   getCategories,
   getComments,
   getMedia,
+  getMenus,
   getPlugins,
   getPostBySlug,
   getPosts,
   getSiteOptions,
   getThemes,
+  getWidgets,
   initDatabase,
   safeParseJson,
 } from './server/db.ts';
@@ -198,6 +200,8 @@ async function startServer() {
     const activeTheme = themes.find((t) => t.active) ?? themes[0] ?? null;
     const pages = getPosts(db, {type: 'page', status: 'publish'});
     const categories = getCategories(db);
+    const menus = getMenus(db);
+    const widgets = getWidgets(db);
     const plugins = getPlugins(db).filter((p) => p.active);
     const snapshot = runtime.getSnapshot();
 
@@ -212,6 +216,8 @@ async function startServer() {
         title_en: p.title_en,
       })),
       categories,
+      menus,
+      widgets,
       activePlugins: plugins.map((p) => ({
         slug: p.slug,
         name_fa: p.name_fa,
@@ -221,6 +227,7 @@ async function startServer() {
       headInjections: snapshot.headInjections,
       footerInjections: snapshot.footerInjections,
       shortcodes: snapshot.shortcodes,
+      pluginWidgets: snapshot.widgets,
     });
   });
 
@@ -410,7 +417,7 @@ async function startServer() {
         body.content_fa ?? '',
         body.content_en ?? '',
         body.status === 'draft' ? 'draft' : 'publish',
-        (body.featured_image ?? '').trim(),
+        /^\s*(javascript|vbscript|data):/i.test(body.featured_image ?? '') ? '' : (body.featured_image ?? '').trim(),
         req.authUser?.id ?? 1,
         req.authUser?.display_name ?? 'Administrator',
         JSON.stringify(body.meta ?? {}),
@@ -482,7 +489,7 @@ async function startServer() {
       body.content_fa ?? '',
       body.content_en ?? '',
       body.status === 'draft' ? 'draft' : 'publish',
-      (body.featured_image ?? '').trim(),
+      /^\s*(javascript|vbscript|data):/i.test(body.featured_image ?? '') ? '' : (body.featured_image ?? '').trim(),
       JSON.stringify(body.meta ?? {}),
       now,
       id
@@ -1212,6 +1219,134 @@ export default function register(cms: any) {
     }
   });
 
+  app.post('/api/admin/studio/logs/clear', requireAdmin, (_req, res) => {
+    runtime.clearLogs();
+    res.json({snapshot: runtime.getSnapshot()});
+  });
+
+  // ==================== MENUS & THEME WIDGETS ====================
+  app.get('/api/admin/menus', requireAuth, (_req, res) => {
+    res.json({menus: getMenus(db)});
+  });
+
+  app.post('/api/admin/menus', requireAdmin, (req, res) => {
+    const {location, label_fa, label_en, link_type, target} = req.body as {
+      location?: 'header' | 'footer';
+      label_fa?: string;
+      label_en?: string;
+      link_type?: 'home' | 'page' | 'category' | 'custom';
+      target?: string;
+    };
+    const loc = location === 'footer' ? 'footer' : 'header';
+    const lType = link_type === 'home' || link_type === 'page' || link_type === 'category' ? link_type : 'custom';
+    const cleanTarget = (target ?? '').trim();
+    if (lType === 'custom' && !/^(https?:\/\/|\/[^/])/i.test(cleanTarget)) {
+      res.status(400).json({error: 'Custom URL must start with http://, https://, or /'});
+      return;
+    }
+    const fa = (label_fa ?? '').trim() || (label_en ?? '').trim();
+    const en = (label_en ?? '').trim() || fa;
+    if (!fa) {
+      res.status(400).json({error: 'Menu label is required'});
+      return;
+    }
+    const maxOrder = (
+      db.prepare('SELECT COALESCE(MAX(sort_order), 0) as m FROM menus WHERE location = ?').get(loc) as {m: number}
+    ).m;
+    db.prepare(
+      'INSERT INTO menus (location, label_fa, label_en, link_type, target, sort_order) VALUES (?, ?, ?, ?, ?, ?)'
+    ).run(loc, fa, en, lType, cleanTarget, maxOrder + 1);
+    res.status(201).json({menus: getMenus(db)});
+  });
+
+  app.put('/api/admin/menus/reorder', requireAdmin, (req, res) => {
+    const {orderedIds} = req.body as {orderedIds?: number[]};
+    if (!Array.isArray(orderedIds)) {
+      res.status(400).json({error: 'orderedIds array required'});
+      return;
+    }
+    const update = db.prepare('UPDATE menus SET sort_order = ? WHERE id = ?');
+    orderedIds.forEach((id, index) => {
+      if (Number.isInteger(id)) update.run(index + 1, id);
+    });
+    res.json({menus: getMenus(db)});
+  });
+
+  app.delete('/api/admin/menus/:id', requireAdmin, (req, res) => {
+    const id = Number(req.params.id);
+    if (Number.isInteger(id)) {
+      db.prepare('DELETE FROM menus WHERE id = ?').run(id);
+    }
+    res.json({menus: getMenus(db)});
+  });
+
+  app.get('/api/admin/widgets', requireAuth, (_req, res) => {
+    res.json({widgets: getWidgets(db), snapshot: runtime.getSnapshot()});
+  });
+
+  app.post('/api/admin/widgets', requireAdmin, (req, res) => {
+    const {area, widget_type, title_fa, title_en, config} = req.body as {
+      area?: 'sidebar' | 'footer';
+      widget_type?: 'search' | 'recent_posts' | 'categories' | 'custom_text' | 'plugin_widget';
+      title_fa?: string;
+      title_en?: string;
+      config?: Record<string, unknown>;
+    };
+    const cleanArea = area === 'footer' ? 'footer' : 'sidebar';
+    const allowedTypes = new Set(['search', 'recent_posts', 'categories', 'custom_text', 'plugin_widget']);
+    const cleanType = allowedTypes.has(widget_type ?? '') ? widget_type! : 'custom_text';
+    const fa = (title_fa ?? '').trim() || (title_en ?? '').trim() || cleanType;
+    const en = (title_en ?? '').trim() || fa;
+    const maxOrder = (
+      db.prepare('SELECT COALESCE(MAX(sort_order), 0) as m FROM widgets WHERE area = ?').get(cleanArea) as {m: number}
+    ).m;
+    db.prepare(
+      'INSERT INTO widgets (area, widget_type, title_fa, title_en, config_json, sort_order) VALUES (?, ?, ?, ?, ?, ?)'
+    ).run(cleanArea, cleanType, fa, en, JSON.stringify(config ?? {}), maxOrder + 1);
+    res.status(201).json({widgets: getWidgets(db)});
+  });
+
+  app.put('/api/admin/widgets/reorder', requireAdmin, (req, res) => {
+    const {orderedIds} = req.body as {orderedIds?: number[]};
+    if (!Array.isArray(orderedIds)) {
+      res.status(400).json({error: 'orderedIds array required'});
+      return;
+    }
+    const update = db.prepare('UPDATE widgets SET sort_order = ? WHERE id = ?');
+    orderedIds.forEach((id, index) => {
+      if (Number.isInteger(id)) update.run(index + 1, id);
+    });
+    res.json({widgets: getWidgets(db)});
+  });
+
+  app.put('/api/admin/widgets/:id', requireAdmin, (req, res) => {
+    const id = Number(req.params.id);
+    const {title_fa, title_en, config} = req.body as {
+      title_fa?: string;
+      title_en?: string;
+      config?: Record<string, unknown>;
+    };
+    if (!Number.isInteger(id)) {
+      res.status(400).json({error: 'Invalid widget ID'});
+      return;
+    }
+    db.prepare('UPDATE widgets SET title_fa = ?, title_en = ?, config_json = ? WHERE id = ?').run(
+      (title_fa ?? '').trim(),
+      (title_en ?? '').trim(),
+      JSON.stringify(config ?? {}),
+      id
+    );
+    res.json({widgets: getWidgets(db)});
+  });
+
+  app.delete('/api/admin/widgets/:id', requireAdmin, (req, res) => {
+    const id = Number(req.params.id);
+    if (Number.isInteger(id)) {
+      db.prepare('DELETE FROM widgets WHERE id = ?').run(id);
+    }
+    res.json({widgets: getWidgets(db)});
+  });
+
   // ==================== SETTINGS & USERS ====================
   app.get('/api/admin/settings', requireAuth, (_req, res) => {
     res.json({options: getSiteOptions(db)});
@@ -1277,6 +1412,23 @@ export default function register(cms: any) {
     } catch {
       res.status(409).json({error: 'Username already exists'});
     }
+  });
+
+  app.patch('/api/admin/users/:id/password', requireAdmin, (req, res) => {
+    const id = Number(req.params.id);
+    const {password} = req.body as {password?: string};
+    const cleanPass = (password ?? '').trim();
+    if (!Number.isInteger(id) || cleanPass.length < 6) {
+      res.status(400).json({error: 'Valid user ID and password (6+ chars) required'});
+      return;
+    }
+    const exists = db.prepare('SELECT id FROM users WHERE id = ?').get(id);
+    if (!exists) {
+      res.status(404).json({error: 'User not found'});
+      return;
+    }
+    db.prepare('UPDATE users SET password_hash = ? WHERE id = ?').run(hashPassword(cleanPass), id);
+    res.json({ok: true});
   });
 
   app.delete('/api/admin/users/:id', requireAdmin, (req: AuthenticatedRequest, res) => {

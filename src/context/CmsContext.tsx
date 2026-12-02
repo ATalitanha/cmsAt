@@ -1,10 +1,13 @@
 import React, {createContext, useCallback, useContext, useEffect, useState} from 'react';
 import type {
+  AdminWidget,
   CategoryRecord,
   LangCode,
+  MenuItemRecord,
   SiteOptions,
   ThemeRecord,
   UserRecord,
+  WidgetRecord,
 } from '../../server/types.ts';
 import {translations} from '../i18n/translations.ts';
 
@@ -14,10 +17,13 @@ export interface SiteBootstrap {
   themeCss: string;
   pages: Array<{id: number; slug: string; title_fa: string; title_en: string}>;
   categories: CategoryRecord[];
+  menus: MenuItemRecord[];
+  widgets: WidgetRecord[];
   activePlugins: Array<{slug: string; name_fa: string; name_en: string; version: string}>;
   headInjections: Array<{pluginSlug: string; html: string}>;
   footerInjections: Array<{pluginSlug: string; html: string}>;
   shortcodes: Array<{tag: string; pluginSlug: string; description?: string}>;
+  pluginWidgets?: AdminWidget[];
 }
 
 export interface ToastMessage {

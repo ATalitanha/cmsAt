@@ -1,5 +1,5 @@
 import React, {useCallback, useEffect, useState} from 'react';
-import {Check, Plus, Trash2} from 'lucide-react';
+import {Check, KeyRound, Plus, Trash2} from 'lucide-react';
 import type {CategoryRecord, CommentRecord, SiteOptions, UserRecord} from '../../../server/types.ts';
 import {useCms} from '../../context/CmsContext.tsx';
 import {formatCmsDate} from '../../i18n/translations.ts';
@@ -18,6 +18,8 @@ export function SettingsView({section}: SettingsViewProps) {
   const [newDisplayName, setNewDisplayName] = useState('');
   const [newPassword, setNewPassword] = useState('');
   const [newRole, setNewRole] = useState<'admin' | 'editor' | 'author'>('editor');
+  const [editingPassUserId, setEditingPassUserId] = useState<number | null>(null);
+  const [updatedPassword, setUpdatedPassword] = useState('');
 
   // Categories
   const [categories, setCategories] = useState<CategoryRecord[]>([]);
@@ -92,6 +94,20 @@ export function SettingsView({section}: SettingsViewProps) {
       setUsers(res.users);
     } catch (err: unknown) {
       showToast(err instanceof Error ? err.message : 'Delete failed', 'error');
+    }
+  };
+
+  const handleUpdateUserPassword = async (id: number) => {
+    try {
+      await apiFetch(`/api/admin/users/${id}/password`, {
+        method: 'PATCH',
+        body: JSON.stringify({password: updatedPassword}),
+      });
+      setEditingPassUserId(null);
+      setUpdatedPassword('');
+      showToast(t.passwordUpdated, 'success');
+    } catch (err: unknown) {
+      showToast(err instanceof Error ? err.message : 'Failed to update password', 'error');
     }
   };
 
@@ -337,20 +353,55 @@ export function SettingsView({section}: SettingsViewProps) {
 
         <div className="divide-y divide-slate-100">
           {users.map((u) => (
-            <div key={u.id} className="py-2.5 flex items-center justify-between gap-2">
-              <div>
-                <div className="text-xs font-semibold text-slate-900">{u.display_name}</div>
-                <div className="text-[11px] font-code text-slate-500">
-                  @{u.username} · {u.role}
+            <div key={u.id} className="py-2.5 space-y-2">
+              <div className="flex items-center justify-between gap-2">
+                <div>
+                  <div className="text-xs font-semibold text-slate-900">{u.display_name}</div>
+                  <div className="text-[11px] font-code text-slate-500">
+                    @{u.username} · {u.role}
+                  </div>
+                </div>
+                <div className="flex items-center gap-1">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setEditingPassUserId(editingPassUserId === u.id ? null : u.id);
+                      setUpdatedPassword('');
+                    }}
+                    className="p-1 text-slate-400 hover:text-slate-900 cursor-pointer"
+                    title={t.changePassword}
+                  >
+                    <KeyRound className="w-3.5 h-3.5" />
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => void handleDeleteUser(u.id)}
+                    className="p-1 text-slate-400 hover:text-red-600 cursor-pointer"
+                  >
+                    <Trash2 className="w-3.5 h-3.5" />
+                  </button>
                 </div>
               </div>
-              <button
-                type="button"
-                onClick={() => void handleDeleteUser(u.id)}
-                className="p-1 text-slate-400 hover:text-red-600 cursor-pointer"
-              >
-                <Trash2 className="w-3.5 h-3.5" />
-              </button>
+              {editingPassUserId === u.id && (
+                <div className="flex items-center gap-2 pt-1">
+                  <input
+                    type="password"
+                    dir="ltr"
+                    minLength={6}
+                    value={updatedPassword}
+                    onChange={(e) => setUpdatedPassword(e.target.value)}
+                    placeholder={t.newPasswordPlaceholder}
+                    className="flex-1 px-2.5 py-1 text-xs rounded border border-slate-200"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => void handleUpdateUserPassword(u.id)}
+                    className="px-2.5 py-1 text-[11px] font-semibold text-white bg-slate-900 rounded cursor-pointer"
+                  >
+                    {t.save}
+                  </button>
+                </div>
+              )}
             </div>
           ))}
         </div>

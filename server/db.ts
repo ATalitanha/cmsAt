@@ -5,6 +5,7 @@ import type {
   CategoryRecord,
   CommentRecord,
   MediaRecord,
+  MenuItemRecord,
   PluginManifest,
   PluginRecord,
   PostMeta,
@@ -13,6 +14,7 @@ import type {
   ThemeConfig,
   ThemeManifest,
   ThemeRecord,
+  WidgetRecord,
 } from './types.ts';
 
 export function initDatabase(): Database.Database {
@@ -124,6 +126,26 @@ export function initDatabase(): Database.Database {
       settings_schema_json TEXT NOT NULL DEFAULT '[]',
       installed_at TEXT NOT NULL
     );
+
+    CREATE TABLE IF NOT EXISTS menus (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      location TEXT NOT NULL DEFAULT 'header',
+      label_fa TEXT NOT NULL,
+      label_en TEXT NOT NULL,
+      link_type TEXT NOT NULL DEFAULT 'page',
+      target TEXT NOT NULL,
+      sort_order INTEGER NOT NULL DEFAULT 0
+    );
+
+    CREATE TABLE IF NOT EXISTS widgets (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      area TEXT NOT NULL DEFAULT 'sidebar',
+      widget_type TEXT NOT NULL,
+      title_fa TEXT NOT NULL,
+      title_en TEXT NOT NULL,
+      config_json TEXT NOT NULL DEFAULT '{}',
+      sort_order INTEGER NOT NULL DEFAULT 0
+    );
   `);
 
   seedInitialData(db);
@@ -179,35 +201,32 @@ function seedInitialData(db: Database.Database): void {
     }
   }
 
-  // Sync starter plugins from filesystem if table empty
-  const pluginCount = db.prepare('SELECT COUNT(*) as cnt FROM plugins').get() as {cnt: number};
-  if (pluginCount.cnt === 0) {
-    const insertPlugin = db.prepare(`
-      INSERT INTO plugins (slug, name_fa, name_en, version, author, description_fa, description_en, active, settings_json, settings_schema_json, installed_at)
-      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-    `);
-    for (const slug of ['reading-time-toc', 'shortcode-pack', 'seo-opengraph-meta']) {
-      const files = listPackageFiles('plugin', slug);
-      if (files['manifest.json']) {
-        const m = JSON.parse(files['manifest.json']) as PluginManifest;
-        const defaults: Record<string, unknown> = {};
-        for (const field of m.settingsSchema ?? []) {
-          defaults[field.key] = field.defaultValue;
-        }
-        insertPlugin.run(
-          m.slug,
-          m.name_fa,
-          m.name_en,
-          m.version,
-          m.author,
-          m.description_fa,
-          m.description_en,
-          1,
-          JSON.stringify(defaults),
-          JSON.stringify(m.settingsSchema ?? []),
-          now
-        );
+  // Sync starter plugins from filesystem (idempotent so newly bundled plugins install cleanly)
+  const insertPlugin = db.prepare(`
+    INSERT OR IGNORE INTO plugins (slug, name_fa, name_en, version, author, description_fa, description_en, active, settings_json, settings_schema_json, installed_at)
+    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+  `);
+  for (const slug of ['reading-time-toc', 'shortcode-pack', 'seo-opengraph-meta', 'qalam-builder']) {
+    const files = listPackageFiles('plugin', slug);
+    if (files['manifest.json']) {
+      const m = JSON.parse(files['manifest.json']) as PluginManifest;
+      const defaults: Record<string, unknown> = {};
+      for (const field of m.settingsSchema ?? []) {
+        defaults[field.key] = field.defaultValue;
       }
+      insertPlugin.run(
+        m.slug,
+        m.name_fa,
+        m.name_en,
+        m.version,
+        m.author,
+        m.description_fa,
+        m.description_en,
+        1,
+        JSON.stringify(defaults),
+        JSON.stringify(m.settingsSchema ?? []),
+        now
+      );
     }
   }
 
@@ -489,6 +508,341 @@ Export any installed plugin or theme as a portable \`.zip\` archive or \`.json\`
       now
     );
   }
+
+  // Seed QalamBuilder (Elementor-style) Showcase Page idempotently
+  const showcaseExists = db.prepare('SELECT id FROM posts WHERE slug = ?').get('qalambuilder-showcase');
+  if (!showcaseExists) {
+    const showcaseFa = [
+      {
+        id: 'sec-hero',
+        columns: [
+          {
+            id: 'col-hero-1',
+            widgets: [
+              {
+                id: 'w-hero-1',
+                type: 'hero',
+                data: {
+                  title: 'طراحی بصری صفحات با افزونه قلم‌ساز',
+                  subtitle: 'صفحه‌های فرود، جداول تعرفه، ستون‌های ریسپانسیو و بخش‌های تعاملی را بدون نوشتن کد بچینید و هم‌زمان ویرایش کنید.',
+                  label: 'شروع ویرایش در پیشخوان',
+                  url: '#top',
+                },
+                style: {align: 'center', padding: 'lg', radius: 'lg'},
+              },
+            ],
+          },
+        ],
+        settings: {paddingY: 'md', gap: 'md', boxed: true},
+      },
+      {
+        id: 'sec-features',
+        columns: [
+          {
+            id: 'col-f-1',
+            widgets: [
+              {
+                id: 'w-f-1',
+                type: 'feature',
+                data: {
+                  title: 'چیدمان چندستونه زنده',
+                  text: 'ساختار ۱، ۲ و ۳ ستونه با قابلیت کشیدن و رها کردن المان‌ها و تنظیم فاصله عمودی و عرض کانتینر.',
+                },
+                style: {padding: 'md', radius: 'md'},
+              },
+            ],
+          },
+          {
+            id: 'col-f-2',
+            widgets: [
+              {
+                id: 'w-f-2',
+                type: 'feature',
+                data: {
+                  title: 'پیش‌نمایش دسکتاپ تا موبایل',
+                  text: 'تغییر نمای آنی بین دسکتاپ، تبلت و موبایل همراه با پشتیبانی کامل از راست‌چین فارسی و چپ‌چین انگلیسی.',
+                },
+                style: {padding: 'md', radius: 'md'},
+              },
+            ],
+          },
+          {
+            id: 'col-f-3',
+            widgets: [
+              {
+                id: 'w-f-3',
+                type: 'feature',
+                data: {
+                  title: 'مبتنی بر افزونه تایپ‌اسکریپت',
+                  text: 'کدهای کوتاه اختصاصی در هسته افزونه qalam-builder ثبت شده و در استودیو کدنویسی قابل توسعه هستند.',
+                },
+                style: {padding: 'md', radius: 'md'},
+              },
+            ],
+          },
+        ],
+        settings: {paddingY: 'sm', gap: 'md', boxed: true},
+      },
+      {
+        id: 'sec-pricing',
+        columns: [
+          {
+            id: 'col-p-1',
+            widgets: [
+              {
+                id: 'w-p-1',
+                type: 'pricing',
+                data: {
+                  title: 'نسخه پایه',
+                  price: 'رایگان',
+                  period: 'همیشگی',
+                  features: 'صفحه‌ساز بلوکی|منوساز هدر و فوتر|کامپایل تایپ‌اسکریپت',
+                  label: 'انتخاب پلن',
+                  url: '#top',
+                },
+                style: {padding: 'md', radius: 'md'},
+              },
+            ],
+          },
+          {
+            id: 'col-p-2',
+            widgets: [
+              {
+                id: 'w-p-2',
+                type: 'pricing',
+                data: {
+                  title: 'استودیو حرفه‌ای',
+                  price: '۲۹۰ هزار',
+                  period: 'ماهانه',
+                  features: 'تمام امکانات قلم‌ساز|قالب‌های آماده صفحه فرود|پشتیبانی اختصاصی افزونه',
+                  label: 'شروع طراحی',
+                  url: '#top',
+                  highlight: true,
+                },
+                style: {padding: 'md', radius: 'md'},
+              },
+            ],
+          },
+        ],
+        settings: {paddingY: 'md', gap: 'md', boxed: true},
+      },
+      {
+        id: 'sec-faq',
+        columns: [
+          {
+            id: 'col-faq-1',
+            widgets: [
+              {
+                id: 'w-faq-1',
+                type: 'faq',
+                data: {
+                  title: 'آیا قلم‌ساز به‌صورت یک افزونه واقعی کار می‌کند؟',
+                  text: 'بله؛ با غیرفعال کردن افزونه qalam-builder از بخش افزونه‌ها، صفحه‌ساز بصری و شورت‌کدهای آن از سیستم کنار گذاشته می‌شوند.',
+                },
+              },
+            ],
+          },
+        ],
+        settings: {paddingY: 'sm', gap: 'md', boxed: true},
+      },
+    ];
+
+    const showcaseEn = [
+      {
+        id: 'sec-hero-en',
+        columns: [
+          {
+            id: 'col-hero-en-1',
+            widgets: [
+              {
+                id: 'w-hero-en-1',
+                type: 'hero',
+                data: {
+                  title: 'Visual Page Design with QalamBuilder',
+                  subtitle: 'Compose multi-column landing pages, pricing tables, feature grids, and interactive FAQs visually without writing boilerplate.',
+                  label: 'Explore Builder',
+                  url: '#top',
+                },
+                style: {align: 'center', padding: 'lg', radius: 'lg'},
+              },
+            ],
+          },
+        ],
+        settings: {paddingY: 'md', gap: 'md', boxed: true},
+      },
+      {
+        id: 'sec-features-en',
+        columns: [
+          {
+            id: 'col-f-en-1',
+            widgets: [
+              {
+                id: 'w-f-en-1',
+                type: 'feature',
+                data: {
+                  title: 'Live Multi-Column Grids',
+                  text: 'Build 1, 2, or 3 column sections with drag-and-drop widgets and fine-tuned section spacing.',
+                },
+                style: {padding: 'md', radius: 'md'},
+              },
+            ],
+          },
+          {
+            id: 'col-f-en-2',
+            widgets: [
+              {
+                id: 'w-f-en-2',
+                type: 'feature',
+                data: {
+                  title: 'Responsive Device Preview',
+                  text: 'Switch instantly between Desktop, Tablet, and Mobile viewports in both RTL and LTR modes.',
+                },
+                style: {padding: 'md', radius: 'md'},
+              },
+            ],
+          },
+          {
+            id: 'col-f-en-3',
+            widgets: [
+              {
+                id: 'w-f-en-3',
+                type: 'feature',
+                data: {
+                  title: 'Real TypeScript Plugin',
+                  text: 'Powered by the qalam-builder plugin package—customize its shortcodes live inside Developer Studio.',
+                },
+                style: {padding: 'md', radius: 'md'},
+              },
+            ],
+          },
+        ],
+        settings: {paddingY: 'sm', gap: 'md', boxed: true},
+      },
+      {
+        id: 'sec-pricing-en',
+        columns: [
+          {
+            id: 'col-p-en-1',
+            widgets: [
+              {
+                id: 'w-p-en-1',
+                type: 'pricing',
+                data: {
+                  title: 'Starter',
+                  price: 'Free',
+                  period: 'forever',
+                  features: 'Block Page Builder|Header & Footer Menus|TypeScript Compiler',
+                  label: 'Choose Starter',
+                  url: '#top',
+                },
+                style: {padding: 'md', radius: 'md'},
+              },
+            ],
+          },
+          {
+            id: 'col-p-en-2',
+            widgets: [
+              {
+                id: 'w-p-en-2',
+                type: 'pricing',
+                data: {
+                  title: 'Pro Studio',
+                  price: '$29',
+                  period: 'month',
+                  features: 'Full QalamBuilder Canvas|Ready Landing Templates|Priority Plugin Hooks',
+                  label: 'Start Building',
+                  url: '#top',
+                  highlight: true,
+                },
+                style: {padding: 'md', radius: 'md'},
+              },
+            ],
+          },
+        ],
+        settings: {paddingY: 'md', gap: 'md', boxed: true},
+      },
+    ];
+
+    db.prepare(`
+      INSERT INTO posts (type, slug, title_fa, title_en, excerpt_fa, excerpt_en, content_fa, content_en, status, featured_image, author_id, author_name, meta_json, created_at, updated_at)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+    `).run(
+      'page',
+      'qalambuilder-showcase',
+      'صفحه‌ساز بصری قلم‌ساز',
+      'QalamBuilder Showcase',
+      'نمونه صفحه فرود طراحی‌شده با افزونه صفحه‌ساز بصری قلم‌ساز (شبیه المنتور)',
+      'Sample landing page designed visually with the QalamBuilder Elementor-style plugin',
+      `[qb_hero title="طراحی بصری صفحات با افزونه قلم‌ساز" subtitle="صفحه‌های فرود، جداول تعرفه، ستون‌های ریسپانسیو و بخش‌های تعاملی را بدون نوشتن کد بچینید و هم‌زمان ویرایش کنید." btn="شروع ویرایش در پیشخوان" url="#top" /]\n\n[qb_feature title="چیدمان چندستونه زنده" desc="ساختار ۱، ۲ و ۳ ستونه با قابلیت کشیدن و رها کردن المان‌ها و تنظیم فاصله عمودی و عرض کانتینر." /]`,
+      `[qb_hero title="Visual Page Design with QalamBuilder" subtitle="Compose multi-column landing pages, pricing tables, feature grids, and interactive FAQs visually without writing boilerplate." btn="Explore Builder" url="#top" /]\n\n[qb_feature title="Live Multi-Column Grids" desc="Build 1, 2, or 3 column sections with drag-and-drop widgets and fine-tuned section spacing." /]`,
+      'publish',
+      '',
+      1,
+      'QalamPress Studio',
+      JSON.stringify({elementor_fa: showcaseFa, elementor_en: showcaseEn}),
+      now,
+      now
+    );
+  }
+
+  // Seed Menus
+  const menuCount = db.prepare('SELECT COUNT(*) as cnt FROM menus').get() as {cnt: number};
+  if (menuCount.cnt === 0) {
+    const insertMenu = db.prepare(
+      'INSERT INTO menus (location, label_fa, label_en, link_type, target, sort_order) VALUES (?, ?, ?, ?, ?, ?)'
+    );
+    insertMenu.run('header', 'صفحه نخست', 'Home', 'home', '', 1);
+    insertMenu.run('header', 'صفحه‌ساز قلم‌ساز', 'QalamBuilder', 'page', 'qalambuilder-showcase', 2);
+    insertMenu.run('header', 'درباره قلم‌پرس', 'About', 'page', 'about', 3);
+    insertMenu.run('header', 'مستندات توسعه‌دهندگان', 'Developer Guide', 'page', 'developer-docs', 4);
+    insertMenu.run('header', 'معماری نرم‌افزار', 'Architecture', 'category', 'architecture', 5);
+    insertMenu.run('footer', 'درباره قلم‌پرس', 'About QalamPress', 'page', 'about', 1);
+    insertMenu.run('footer', 'مستندات توسعه‌دهندگان', 'Developer Docs', 'page', 'developer-docs', 2);
+  } else {
+    const hasBuilderMenu = db
+      .prepare('SELECT id FROM menus WHERE link_type = ? AND target = ?')
+      .get('page', 'qalambuilder-showcase');
+    if (!hasBuilderMenu) {
+      db.prepare(
+        'INSERT INTO menus (location, label_fa, label_en, link_type, target, sort_order) VALUES (?, ?, ?, ?, ?, ?)'
+      ).run('header', 'صفحه‌ساز قلم‌ساز', 'QalamBuilder', 'page', 'qalambuilder-showcase', 5);
+    }
+  }
+
+  // Seed Widgets
+  const widgetCount = db.prepare('SELECT COUNT(*) as cnt FROM widgets').get() as {cnt: number};
+  if (widgetCount.cnt === 0) {
+    const insertWidget = db.prepare(
+      'INSERT INTO widgets (area, widget_type, title_fa, title_en, config_json, sort_order) VALUES (?, ?, ?, ?, ?, ?)'
+    );
+    insertWidget.run(
+      'sidebar',
+      'recent_posts',
+      'تازه‌ترین نوشته‌ها',
+      'Recent Dispatches',
+      JSON.stringify({limit: 4}),
+      1
+    );
+    insertWidget.run(
+      'sidebar',
+      'categories',
+      'موضوعات و دسته‌بندی‌ها',
+      'Topics',
+      JSON.stringify({}),
+      2
+    );
+    insertWidget.run(
+      'sidebar',
+      'custom_text',
+      'یادداشت سردبیر',
+      'Editorial Note',
+      JSON.stringify({
+        text_fa: 'تمامی مقالات و قالب‌های این نشریه از طریق موتور تایپ‌اسکریپت قلم‌پرس رندر می‌شوند.',
+        text_en: 'All essays and layouts on this publication are rendered dynamically via QalamPress TypeScript themes.',
+      }),
+      3
+    );
+  }
 }
 
 export function getSiteOptions(db: Database.Database): SiteOptions {
@@ -652,6 +1006,27 @@ export function getComments(db: Database.Database, postId?: number): CommentReco
        ORDER BY cm.created_at DESC`
     )
     .all() as CommentRecord[];
+}
+
+export function getMenus(db: Database.Database): MenuItemRecord[] {
+  return db
+    .prepare('SELECT * FROM menus ORDER BY location ASC, sort_order ASC, id ASC')
+    .all() as MenuItemRecord[];
+}
+
+export function getWidgets(db: Database.Database): WidgetRecord[] {
+  const rows = db
+    .prepare('SELECT * FROM widgets ORDER BY area ASC, sort_order ASC, id ASC')
+    .all() as Array<Omit<WidgetRecord, 'config'> & {config_json: string}>;
+  return rows.map((r) => ({
+    id: r.id,
+    area: r.area,
+    widget_type: r.widget_type,
+    title_fa: r.title_fa,
+    title_en: r.title_en,
+    config: safeParseJson(r.config_json, {}),
+    sort_order: r.sort_order,
+  }));
 }
 
 export function safeParseJson<T>(raw: string, fallback: T): T {

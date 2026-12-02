@@ -7,22 +7,28 @@ import {
   Image as ImageIcon,
   Layers,
   LayoutDashboard,
+  LayoutGrid,
+  ListTree,
   LogOut,
   Menu,
   MessageSquare,
   Palette,
   Puzzle,
   Settings,
+  Sparkles,
   X,
 } from 'lucide-react';
 import {useCms} from '../context/CmsContext.tsx';
 import {DashboardView} from './admin/DashboardView.tsx';
 import {DeveloperStudio} from './admin/DeveloperStudio.tsx';
+import {ElementorBuilder} from './admin/ElementorBuilder.tsx';
 import {MediaLibrary} from './admin/MediaLibrary.tsx';
+import {MenusManager} from './admin/MenusManager.tsx';
 import {PluginsManager} from './admin/PluginsManager.tsx';
 import {PostsManager} from './admin/PostsManager.tsx';
 import {SettingsView} from './admin/SettingsView.tsx';
 import {ThemesManager} from './admin/ThemesManager.tsx';
+import {WidgetsManager} from './admin/WidgetsManager.tsx';
 
 interface AdminLayoutProps {
   onViewSite: () => void;
@@ -32,8 +38,11 @@ type AdminTab =
   | 'dashboard'
   | 'posts'
   | 'pages'
+  | 'builder'
   | 'categories'
   | 'media'
+  | 'menus'
+  | 'widgets'
   | 'themes'
   | 'plugins'
   | 'studio'
@@ -44,14 +53,18 @@ export function AdminLayout({onViewSite}: AdminLayoutProps) {
   const {lang, setLang, t, user, logout} = useCms();
   const [activeTab, setActiveTab] = useState<AdminTab>('dashboard');
   const [studioTarget, setStudioTarget] = useState<{kind: 'theme' | 'plugin'; slug: string} | null>(null);
+  const [builderPostId, setBuilderPostId] = useState<number | null>(null);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
 
   const navItems: Array<{id: AdminTab; label: string; icon: typeof LayoutDashboard}> = [
     {id: 'dashboard', label: t.navDashboard, icon: LayoutDashboard},
     {id: 'posts', label: t.navPosts, icon: FileText},
     {id: 'pages', label: t.navPages, icon: Layers},
+    {id: 'builder', label: t.navBuilder, icon: Sparkles},
     {id: 'categories', label: t.navCategories, icon: FolderOpen},
     {id: 'media', label: t.navMedia, icon: ImageIcon},
+    {id: 'menus', label: t.navMenus, icon: ListTree},
+    {id: 'widgets', label: t.navWidgets, icon: LayoutGrid},
     {id: 'themes', label: t.navThemes, icon: Palette},
     {id: 'plugins', label: t.navPlugins, icon: Puzzle},
     {id: 'studio', label: t.navStudio, icon: Code2},
@@ -64,6 +77,11 @@ export function AdminLayout({onViewSite}: AdminLayoutProps) {
   const openInStudio = (kind: 'theme' | 'plugin', slug: string) => {
     setStudioTarget({kind, slug});
     setActiveTab('studio');
+  };
+
+  const openInBuilder = (postId: number) => {
+    setBuilderPostId(postId);
+    setActiveTab('builder');
   };
 
   const SidebarContent = (
@@ -187,10 +205,15 @@ export function AdminLayout({onViewSite}: AdminLayoutProps) {
 
         <main className="flex-1 p-6 max-w-7xl w-full mx-auto">
           {activeTab === 'dashboard' && <DashboardView onNavigate={(tab) => setActiveTab(tab as AdminTab)} />}
-          {activeTab === 'posts' && <PostsManager mode="post" />}
-          {activeTab === 'pages' && <PostsManager mode="page" />}
+          {activeTab === 'posts' && <PostsManager mode="post" onOpenBuilder={openInBuilder} />}
+          {activeTab === 'pages' && <PostsManager mode="page" onOpenBuilder={openInBuilder} />}
+          {activeTab === 'builder' && (
+            <ElementorBuilder initialPostId={builderPostId} onNavigate={(tab) => setActiveTab(tab as AdminTab)} />
+          )}
           {activeTab === 'categories' && <SettingsView section="categories" />}
           {activeTab === 'media' && <MediaLibrary />}
+          {activeTab === 'menus' && <MenusManager />}
+          {activeTab === 'widgets' && <WidgetsManager />}
           {activeTab === 'themes' && <ThemesManager onOpenInStudio={(kind, slug) => openInStudio(kind, slug)} />}
           {activeTab === 'plugins' && <PluginsManager onOpenInStudio={(kind, slug) => openInStudio(kind, slug)} />}
           {activeTab === 'studio' && <DeveloperStudio initialTarget={studioTarget} />}
